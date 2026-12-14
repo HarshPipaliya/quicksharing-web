@@ -1,36 +1,38 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Phone-to-computer sharing web app
 
-## Getting Started
+A Next.js App Router frontend for transferring selected files between a phone and a computer on the same Wi-Fi or hotspot.
 
-First, run the development server:
+## Run on your network
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+1. Start MongoDB and the API using the [API setup](../api/README.md).
+2. In this folder, run `npm ci` and `npm run dev`.
+3. On the computer, open `http://YOUR_COMPUTER_WIFI_IP:3000`. On Windows, use `ipconfig` to find the Wi-Fi adapter’s IPv4 address. Allow TCP port 3000 on your private network if your firewall blocks the phone.
+4. Use the homepage QR code or open **Open desktop tab** for a dedicated receiver. Scan the code in the tab you want to receive files in.
+5. On the phone, choose **Share media folder** and approve a folder in the system picker. Its photos, videos and audio appear on the computer automatically. Use **Choose files** for individual files or on devices whose picker lacks folder support.
+
+The in-page camera on `/scan` requires HTTPS outside localhost. On a plain HTTP LAN address, use the phone’s Camera app, upload a QR image on `/scan`, or paste the pairing link there. Keep both tabs open while sharing. For same-network connections the app uses WebRTC host candidates. Networks that isolate connected devices can prevent a direct connection.
+
+The browser download fallback accepts files up to 512 MB. For larger files, Chrome or Edge can write directly to disk when the File System Access API is available. The preview limit is 64 MB. Mobile browsers require the user to approve a folder or choose files before the website can access media from the phone.
+
+## Configure and build
+
+Copy `.env.example` to `.env.local` when you need to change the production URL or point the browser at a separate API origin. `NEXT_PUBLIC_SITE_URL` controls the canonical URL, sitemap and social metadata. The QR always uses the current page origin so it works on a local network.
+
+Next.js forwards browser requests for `/socket.io` to `http://127.0.0.1:4000/socket.io/` in development and production. Set `PAIRING_API_ORIGIN` before starting development or building if the API runs at another server-side address. An upstream reverse proxy can also forward that path to Express with WebSocket upgrades enabled. For browsers that connect to a separately hosted public API, set `NEXT_PUBLIC_API_URL` before building and allow the web origin in the API’s `WEB_ORIGINS`.
+
+## Test with ngrok
+
+1. Run `ngrok http 3000` to expose Next.js and get the HTTPS tunnel URL.
+2. Set `NEXT_PUBLIC_SITE_URL` in this project to the exact HTTPS tunnel URL and include it in the API’s `WEB_ORIGINS`. Start or restart the API. In this project, run `npm run build` followed by `npm start` to serve a production build through the tunnel.
+3. Open the same HTTPS tunnel URL on both devices. The QR code links to that host, and `/scan` can request camera access. If you see ngrok’s free-plan warning, select **Visit Site** to continue.
+
+Keep both devices on the same Wi-Fi or hotspot. The tunnel carries web traffic and pairing signals. WebRTC still makes the file connection directly between browsers.
+
+```sh
+npm run lint
+npm run typecheck
+npm run build
+npm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The public landing page is pre-rendered, has canonical and social metadata, and appears in the sitemap. The scanner and share pages are marked `noindex`. The display name is defined in `src/lib/site.ts`.
