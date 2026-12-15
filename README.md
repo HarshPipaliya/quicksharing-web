@@ -16,7 +16,7 @@ The browser download fallback accepts files up to 512 MB. For larger files, Chro
 
 ## Configure and build
 
-Copy `.env.example` to `.env.local` when you need to change the production URL or point the browser at a separate API origin. `NEXT_PUBLIC_SITE_URL` controls the canonical URL, sitemap and social metadata. The QR always uses the current page origin so it works on a local network.
+Copy `.env.example` to `.env.local` when you need to change the production URL or point the browser at a separate API origin. `NEXT_PUBLIC_SITE_URL` controls the canonical URL, sitemap and social metadata. The QR uses the current page origin. During local development, a loopback page such as `http://localhost:3000` uses the computer’s private IPv4 address when Next.js finds exactly one. If the computer has multiple private IPv4 addresses, open the desktop page using its Wi-Fi IP.
 
 Next.js forwards browser requests for `/socket.io` to `http://127.0.0.1:4000/socket.io/` in development and production. Set `PAIRING_API_ORIGIN` before starting development or building if the API runs at another server-side address. An upstream reverse proxy can also forward that path to Express with WebSocket upgrades enabled. For browsers that connect to a separately hosted public API, set `NEXT_PUBLIC_API_URL` before building and allow the web origin in the API’s `WEB_ORIGINS`.
 

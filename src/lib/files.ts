@@ -1,7 +1,7 @@
 export interface SharedFile {
   id: string;
   name: string;
-  size: number;
+  size: number | null;
   type: string;
 }
 
@@ -15,8 +15,16 @@ type SavePicker = (options: { suggestedName: string }) => Promise<{
   createWritable: () => Promise<DownloadTarget>;
 }>;
 
+function savePicker() {
+  return (window as Window & { showSaveFilePicker?: SavePicker }).showSaveFilePicker;
+}
+
+export function canSaveDirectly() {
+  return typeof savePicker() === "function";
+}
+
 export const browserDownloadLimit = 512 * 1024 * 1024;
-export const previewLimit = 64 * 1024 * 1024;
+export const previewLimit = 128 * 1024 * 1024;
 const catalogBatchSize = 16;
 const chunkSize = 16 * 1024;
 const windowSize = 512 * 1024;
@@ -29,15 +37,45 @@ export function formatBytes(bytes: number) {
 }
 
 export function previewKind(file: SharedFile) {
-  if (/^image\/(avif|bmp|gif|jpeg|png|webp|x-icon)$/.test(file.type)) return "image";
+  // HEIC/HEIF photos are converted by the phone, which sends a JPEG copy for viewing.
+  if (/^image\/(avif|bmp|gif|jpeg|png|webp|x-icon|heic|heif)$/.test(file.type)) return "image";
+  if (file.type === "application/pdf") return "pdf";
   if (/^video\/(mp4|webm|ogg|quicktime)$/.test(file.type)) return "video";
   if (/^audio\/(mpeg|aac|wav|ogg|mp4|webm|x-m4a)$/.test(file.type)) return "audio";
   return null;
 }
 
+type FileInfo = Pick<SharedFile, "name" | "type">;
+type MediaCategory = "photos" | "videos" | "audio";
+export type FileCategory = MediaCategory | "documents" | "apps" | "other";
+
+/** Stable cache key: ids are reassigned when the phone refreshes its list. */
+export function fileKey(file: Pick<SharedFile, "id" | "name" | "size">) {
+  return `${file.id}|${file.name}|${file.size ?? ""}`;
+}
+
+function mediaCategory(file: FileInfo): MediaCategory | undefined {
+  const type = file.type.toLowerCase();
+  if (type.startsWith("image/")) return "photos";
+  if (type.startsWith("video/")) return "videos";
+  if (type.startsWith("audio/")) return "audio";
+  if (/\.(avif|bmp|dng|gif|heic|heif|jpe?g|png|raw|tiff?|webp)$/i.test(file.name)) return "photos";
+  if (/\.(3gp|avi|m4v|mkv|mov|mp4|mpeg|mpg|ogv|webm)$/i.test(file.name)) return "videos";
+  if (/\.(aac|flac|m4a|mp3|oga|ogg|opus|wav)$/i.test(file.name)) return "audio";
+}
+
+export function fileCategory(file: FileInfo): FileCategory {
+  const media = mediaCategory(file);
+  if (media) return media;
+  if (/^application\/(vnd\.android\.package-archive|x-msdownload|x-apple-diskimage|x-msi)/i.test(file.type) ||
+    /\.(apk|apks|xapk|aab|exe|msi|dmg|pkg|ipa|appimage)$/i.test(file.name)) return "apps";
+  if (/^(text\/|application\/(pdf|msword|rtf|vnd\.(ms-(excel|powerpoint)|openxmlformats-officedocument|oasis\.opendocument)))/i.test(file.type) ||
+    /\.(csv|docx?|epub|json|md|od[psft]|pdf|pptx?|rtf|txt|xlsx?|xml)$/i.test(file.name)) return "documents";
+  return "other";
+}
+
 export function isMediaFile(file: File) {
-  return /^(image|video|audio)\//i.test(file.type) ||
-    /\.(avif|bmp|dng|gif|heic|heif|jpe?g|png|raw|tiff?|webp|3gp|avi|m4v|mkv|mov|mp4|mpeg|mpg|webm|aac|flac|m4a|mp3|oga|ogg|opus|wav)$/i.test(file.name);
+  return mediaCategory(file) !== undefined;
 }
 
 export function safeName(value: string) {
@@ -45,7 +83,7 @@ export function safeName(value: string) {
 }
 
 export async function openDownloadTarget(name: string) {
-  const picker = (window as Window & { showSaveFilePicker?: SavePicker }).showSaveFilePicker;
+  const picker = savePicker();
   if (!picker) {
     throw new Error("This file exceeds the 512 MB browser download limit. Open this page in Chrome or Edge over HTTPS to save it directly to disk.");
   }
@@ -69,7 +107,7 @@ function isSharedFile(value: unknown): value is SharedFile {
   const { id, name, size, type } = value as Record<string, unknown>;
   return typeof id === "string" && id.length <= 48 &&
     typeof name === "string" && name.length > 0 && name.length <= 255 &&
-    typeof size === "number" && Number.isSafeInteger(size) && size >= 0 &&
+    (size === null || (typeof size === "number" && Number.isSafeInteger(size) && size >= 0)) &&
     typeof type === "string" && type.length <= 128;
 }
 
@@ -147,8 +185,11 @@ export function serveFiles(channel: RTCDataChannel, getFiles: () => ReadonlyMap<
     }
     if (message?.action !== "request" || typeof message.id !== "string" || busy) return;
     const file = getFiles().get(message.id);
-    if (file) void sendFile(message.id, file);
-    else channel.send(JSON.stringify({ action: "failed", id: message.id }));
+    if (!file || (typeof message.limit === "number" && file.size > message.limit)) {
+      channel.send(JSON.stringify({ action: "failed", id: message.id, reason: file ? "too-large" : "unavailable" }));
+      return;
+    }
+    void sendFile(message.id, file);
   };
 
   sendCatalog();
@@ -158,6 +199,9 @@ export function serveFiles(channel: RTCDataChannel, getFiles: () => ReadonlyMap<
 interface Transfer {
   file: SharedFile;
   target?: DownloadTarget;
+  expectedSize: number | null;
+  limit: number;
+  type: string;
   chunks: ArrayBuffer[];
   received: number;
   percent: number;
@@ -166,7 +210,17 @@ interface Transfer {
   reject: (error: Error) => void;
 }
 
-export function receiveFiles(channel: RTCDataChannel, onCatalog: (files: SharedFile[]) => void) {
+export interface ReceiverEvents {
+  onCatalog: (files: SharedFile[]) => void;
+  /** The person on the phone tapped Accept. */
+  onAccepted: () => void;
+  /** The person on the phone tapped Deny. */
+  onDenied: () => void;
+}
+
+export function receiveFiles(channel: RTCDataChannel, { onCatalog, onAccepted, onDenied }: ReceiverEvents) {
+  const thumbnails = new Map<string, (data: string | null) => void>();
+  let accepted = false;
   let transfer: Transfer | undefined;
   let catalog: Map<string, SharedFile> | undefined;
   let timeout: ReturnType<typeof setTimeout>;
@@ -181,12 +235,12 @@ export function receiveFiles(channel: RTCDataChannel, onCatalog: (files: SharedF
     active.reject(new Error(message));
   }
 
-  function refreshTimeout() {
+  function refreshTimeout(duration = timeoutMs) {
     clearTimeout(timeout);
     timeout = setTimeout(() => {
       fail("The transfer timed out. Reconnect both devices and try again.");
       channel.close();
-    }, timeoutMs);
+    }, duration);
   }
 
   async function handleMessage(data: unknown) {
@@ -194,7 +248,8 @@ export function receiveFiles(channel: RTCDataChannel, onCatalog: (files: SharedF
     if (data instanceof ArrayBuffer) {
       if (!active) return;
       const received = active.received + data.byteLength;
-      if (received > active.file.size || data.byteLength > chunkSize || !data.byteLength) {
+      const size = active.expectedSize;
+      if (size === null || received > size || data.byteLength > chunkSize || !data.byteLength) {
         throw new Error("Received an invalid file chunk.");
       }
       if (active.target) await active.target.write(data);
@@ -202,16 +257,33 @@ export function receiveFiles(channel: RTCDataChannel, onCatalog: (files: SharedF
       if (transfer !== active) return;
 
       active.received = received;
-      const percent = Math.floor(100 * received / active.file.size);
+      const percent = Math.floor(100 * received / size);
       if (percent !== active.percent) active.onProgress(percent);
       active.percent = percent;
-      if (received % windowSize === 0 && received < active.file.size) {
+      if (received % windowSize === 0 && received < size) {
         channel.send(JSON.stringify({ action: "receipt", bytes: received }));
       }
       return;
     }
 
     const message = parseMessage(data);
+    if (message?.action === "denied") {
+      onDenied();
+      return;
+    }
+    if (!accepted && (message?.action === "accepted" || message?.action === "catalog:start" || message?.action === "catalog")) {
+      accepted = true;
+      onAccepted();
+    }
+    if (!accepted) return;
+    if ((message?.action === "thumb" || message?.action === "thumb:failed") && typeof message.id === "string") {
+      const resolve = thumbnails.get(message.id);
+      thumbnails.delete(message.id);
+      const { type, data: image } = message;
+      resolve?.(message.action === "thumb" && typeof image === "string" && /^[A-Za-z0-9+/=]+$/.test(image) && type === "image/jpeg"
+        ? `data:image/jpeg;base64,${image}` : null);
+      return;
+    }
     if (message?.action === "catalog:start") {
       catalog = new Map();
     } else if (message?.action === "catalog:batch" && catalog && Array.isArray(message.files)) {
@@ -226,15 +298,30 @@ export function receiveFiles(channel: RTCDataChannel, onCatalog: (files: SharedF
       onCatalog(Array.from(new Map(files.map((file) => [file.id, file])).values()));
     }
     if (!active || message?.id !== active.file.id) return;
-    if (message.action === "failed") fail("The phone could not send this file. Select it again and retry.");
+    if (message.action === "preparing" && active.expectedSize === null) refreshTimeout(120_000);
+    if (message.action === "begin") {
+      const { size, type } = message;
+      if (typeof size !== "number" || !Number.isSafeInteger(size) || size < 0 || size > active.limit ||
+          (active.expectedSize !== null && active.expectedSize !== size) || active.received) {
+        throw new Error("The phone sent an invalid file size.");
+      }
+      active.expectedSize = size;
+      if (typeof type === "string" && type.length <= 128) active.type = type;
+      refreshTimeout();
+    }
+    if (message.action === "failed") {
+      fail(message.reason === "too-large"
+        ? "This file is too large for this action. Try downloading it directly to disk in Chrome or Edge."
+        : `The phone could not ${message.detail === "open" ? "open" : message.detail === "preview" ? "prepare" : "read"} this file. Keep Quick Sharing open on the phone, check that the file still exists, and try again.`);
+    }
     if (message.action !== "complete") return;
-    if (active.received !== active.file.size) throw new Error("The phone sent an incomplete file.");
+    if (active.received !== active.expectedSize) throw new Error("The phone sent an incomplete file.");
 
     clearTimeout(timeout);
     if (active.target) await active.target.close();
     if (transfer !== active) return;
     transfer = undefined;
-    active.resolve(active.target ? null : new Blob(active.chunks, { type: active.file.type }));
+    active.resolve(active.target ? null : new Blob(active.chunks, { type: active.type }));
   }
 
   channel.onmessage = ({ data }) => {
@@ -244,20 +331,41 @@ export function receiveFiles(channel: RTCDataChannel, onCatalog: (files: SharedF
       channel.close();
     });
   };
-  channel.addEventListener("close", () => fail("The devices disconnected before the transfer finished."));
+  channel.addEventListener("close", () => {
+    fail("The devices disconnected before the transfer finished.");
+    for (const resolve of thumbnails.values()) resolve(null);
+    thumbnails.clear();
+  });
 
   return {
     fail,
-    request(file: SharedFile, onProgress: (percent: number) => void, target?: DownloadTarget) {
+    /** Ask the phone to rebuild its file list (picks up new photos). The list arrives through onCatalog. */
+    refresh() {
+      if (channel.readyState === "open") channel.send(JSON.stringify({ action: "refresh" }));
+    },
+    /** Small preview image for the gallery, as a data URL, or null if the phone cannot make one. */
+    requestThumbnail(file: SharedFile) {
+      return new Promise<string | null>((resolve) => {
+        if (channel.readyState !== "open") return resolve(null);
+        const timer = setTimeout(() => { thumbnails.delete(file.id); resolve(null); }, 45_000);
+        thumbnails.set(file.id, (data) => { clearTimeout(timer); resolve(data); });
+        channel.send(JSON.stringify({ action: "thumb", id: file.id }));
+      });
+    },
+    request(file: SharedFile, onProgress: (percent: number) => void, target?: DownloadTarget, limit = browserDownloadLimit, variant?: "preview") {
       return new Promise<Blob | null>((resolve, reject) => {
-        if (transfer || channel.readyState !== "open" || (!target && file.size > browserDownloadLimit)) {
+        const byteLimit = target ? Number.MAX_SAFE_INTEGER : limit;
+        if (transfer || channel.readyState !== "open" || (file.size !== null && file.size > byteLimit)) {
           void target?.abort().catch(() => {});
           reject(new Error("This transfer cannot start. Check the connection and try again."));
           return;
         }
-        transfer = { file, target, onProgress, chunks: [], received: 0, percent: 0, resolve, reject };
+        transfer = {
+          file, target, onProgress, expectedSize: file.size, limit: byteLimit, type: file.type,
+          chunks: [], received: 0, percent: 0, resolve, reject,
+        };
         try {
-          channel.send(JSON.stringify({ action: "request", id: file.id }));
+          channel.send(JSON.stringify({ action: "request", id: file.id, limit: byteLimit, ...(variant && { variant }) }));
           refreshTimeout();
         } catch {
           fail("The devices disconnected before the transfer started.");

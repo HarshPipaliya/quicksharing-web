@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeftRight, ScanLine } from "lucide-react";
+import { PairingProvider } from "@/components/pairing-provider";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import "@fontsource-variable/manrope";
 import "./globals.css";
@@ -37,7 +38,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </nav>
           </div>
         </header>
-        {children}
+        <PairingProvider>{children}</PairingProvider>
         <footer className="site-footer">
           <div className="wrap footer-inner">
             <Link href="/" className="brand"><span className="brand-mark"><ArrowLeftRight size={18} /></span>{SITE_NAME}</Link>
