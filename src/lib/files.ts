@@ -3,6 +3,8 @@ export interface SharedFile {
   name: string;
   size: number | null;
   type: string;
+  /** Gallery album or folder on the phone. */
+  folder?: string;
 }
 
 type DownloadTarget = {
@@ -40,6 +42,7 @@ export function previewKind(file: SharedFile) {
   // HEIC/HEIF photos are converted by the phone, which sends a JPEG copy for viewing.
   if (/^image\/(avif|bmp|gif|jpeg|png|webp|x-icon|heic|heif)$/.test(file.type)) return "image";
   if (file.type === "application/pdf") return "pdf";
+  if (/^text\/(plain|csv|markdown|xml)$/.test(file.type) || file.type === "application/json" || /\.(txt|md|csv|json|log|xml)$/i.test(file.name)) return "text";
   if (/^video\/(mp4|webm|ogg|quicktime)$/.test(file.type)) return "video";
   if (/^audio\/(mpeg|aac|wav|ogg|mp4|webm|x-m4a)$/.test(file.type)) return "audio";
   return null;
@@ -47,7 +50,22 @@ export function previewKind(file: SharedFile) {
 
 type FileInfo = Pick<SharedFile, "name" | "type">;
 type MediaCategory = "photos" | "videos" | "audio";
-export type FileCategory = MediaCategory | "documents" | "apps" | "other";
+export type FileCategory = MediaCategory | "documents" | "apps";
+
+export type DocumentKind = "pdf" | "docs" | "sheets" | "slides" | "text" | "archives" | "others";
+
+/** Which Documents tab a file belongs to. */
+export function documentKind(file: FileInfo): DocumentKind {
+  const type = file.type.toLowerCase();
+  const name = file.name.toLowerCase();
+  if (type === "application/pdf" || name.endsWith(".pdf")) return "pdf";
+  if (/\.(docx?|odt|rtf|pages)$/.test(name) || /msword|wordprocessingml|opendocument\.text|rtf/.test(type)) return "docs";
+  if (/\.(xlsx?|ods|csv|numbers)$/.test(name) || /ms-excel|spreadsheetml|opendocument\.spreadsheet|text\/csv/.test(type)) return "sheets";
+  if (/\.(pptx?|odp|key)$/.test(name) || /ms-powerpoint|presentationml|opendocument\.presentation/.test(type)) return "slides";
+  if (/\.(txt|md|json|xml|log)$/.test(name) || type.startsWith("text/") || type === "application/json" || type === "application/xml") return "text";
+  if (/\.(zip|rar|7z|tar|gz|tgz|bz2|xz)$/.test(name) || /zip|rar|7z|tar|gzip/.test(type)) return "archives";
+  return "others";
+}
 
 /** Stable cache key: ids are reassigned when the phone refreshes its list. */
 export function fileKey(file: Pick<SharedFile, "id" | "name" | "size">) {
@@ -71,7 +89,8 @@ export function fileCategory(file: FileInfo): FileCategory {
     /\.(apk|apks|xapk|aab|exe|msi|dmg|pkg|ipa|appimage)$/i.test(file.name)) return "apps";
   if (/^(text\/|application\/(pdf|msword|rtf|vnd\.(ms-(excel|powerpoint)|openxmlformats-officedocument|oasis\.opendocument)))/i.test(file.type) ||
     /\.(csv|docx?|epub|json|md|od[psft]|pdf|pptx?|rtf|txt|xlsx?|xml)$/i.test(file.name)) return "documents";
-  return "other";
+  // Archives, installers and every other file type live under Documents → Others.
+  return "documents";
 }
 
 export function isMediaFile(file: File) {
@@ -104,11 +123,12 @@ function parseMessage(value: unknown): Record<string, unknown> | null {
 
 function isSharedFile(value: unknown): value is SharedFile {
   if (!value || typeof value !== "object") return false;
-  const { id, name, size, type } = value as Record<string, unknown>;
+  const { id, name, size, type, folder } = value as Record<string, unknown>;
   return typeof id === "string" && id.length <= 48 &&
     typeof name === "string" && name.length > 0 && name.length <= 255 &&
     (size === null || (typeof size === "number" && Number.isSafeInteger(size) && size >= 0)) &&
-    typeof type === "string" && type.length <= 128;
+    typeof type === "string" && type.length <= 128 &&
+    (folder === undefined || (typeof folder === "string" && folder.length <= 128));
 }
 
 export function serveFiles(channel: RTCDataChannel, getFiles: () => ReadonlyMap<string, File>) {
@@ -210,10 +230,24 @@ interface Transfer {
   reject: (error: Error) => void;
 }
 
+/** Where the phone's own file server can be reached on the local network. */
+export interface DirectInfo { port: number; token: string; addresses: string[] }
+
+function directInfo(value: unknown): DirectInfo | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const { port, token, addresses } = value as Record<string, unknown>;
+  if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) return undefined;
+  if (typeof token !== "string" || !/^[a-f0-9]{16,128}$/.test(token)) return undefined;
+  if (!Array.isArray(addresses)) return undefined;
+  const hosts = addresses.filter((address): address is string =>
+    typeof address === "string" && /^(10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/.test(address)).slice(0, 6);
+  return hosts.length ? { port, token, addresses: hosts } : undefined;
+}
+
 export interface ReceiverEvents {
   onCatalog: (files: SharedFile[]) => void;
-  /** The person on the phone tapped Accept. */
-  onAccepted: () => void;
+  /** The person on the phone tapped Accept. `direct` is set when the phone offers fast local access. */
+  onAccepted: (direct?: DirectInfo) => void;
   /** The person on the phone tapped Deny. */
   onDenied: () => void;
 }
@@ -273,15 +307,15 @@ export function receiveFiles(channel: RTCDataChannel, { onCatalog, onAccepted, o
     }
     if (!accepted && (message?.action === "accepted" || message?.action === "catalog:start" || message?.action === "catalog")) {
       accepted = true;
-      onAccepted();
+      onAccepted(directInfo(message?.http));
     }
     if (!accepted) return;
     if ((message?.action === "thumb" || message?.action === "thumb:failed") && typeof message.id === "string") {
       const resolve = thumbnails.get(message.id);
       thumbnails.delete(message.id);
       const { type, data: image } = message;
-      resolve?.(message.action === "thumb" && typeof image === "string" && /^[A-Za-z0-9+/=]+$/.test(image) && type === "image/jpeg"
-        ? `data:image/jpeg;base64,${image}` : null);
+      resolve?.(message.action === "thumb" && typeof image === "string" && /^[A-Za-z0-9+/=]+$/.test(image) && (type === "image/jpeg" || type === "image/png")
+        ? `data:${type};base64,${image}` : null);
       return;
     }
     if (message?.action === "catalog:start") {

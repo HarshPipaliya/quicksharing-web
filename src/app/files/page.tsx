@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Dashboard } from "@/components/dashboard";
 
 export const metadata: Metadata = {
-  title: "Dashboard",
+  title: "Home",
   description: "Browse, preview and download the files shared by your connected phone.",
   alternates: { canonical: "/files" },
   robots: { index: false, follow: false },

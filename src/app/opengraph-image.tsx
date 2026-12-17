@@ -11,7 +11,7 @@ export default function SocialImage() {
       display: "flex", flexDirection: "column", justifyContent: "center", height: "100%", width: "100%",
       padding: 92, color: "#12234a", background: "#e5eeff", fontSize: 38,
     }}>
-      <span style={{ fontWeight: 700, color: "#204ec4" }}>{SITE_NAME}</span>
+      <span style={{ fontWeight: 700, color: "#276bfd" }}>{SITE_NAME}</span>
       <span style={{ fontSize: 81, fontWeight: 700, marginTop: 22, letterSpacing: -3 }}>From your phone</span>
       <span style={{ fontSize: 81, fontWeight: 700, letterSpacing: -3 }}>to your computer.</span>
       <span style={{ marginTop: 26 }}>Scan a QR code. Share files over Wi-Fi.</span>

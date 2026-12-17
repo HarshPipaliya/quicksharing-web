@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeftRight, ScanLine } from "lucide-react";
 import { PairingProvider } from "@/components/pairing-provider";
+import { SiteFooter } from "@/components/site-footer";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import "@fontsource-variable/manrope";
 import "./globals.css";
@@ -25,7 +26,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en">
+    <html lang="en" data-scroll-behavior="smooth">
       <body>
         <a className="skip-link" href="#main">Skip to content</a>
         <header className="site-header">
@@ -38,14 +39,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </nav>
           </div>
         </header>
-        <PairingProvider>{children}</PairingProvider>
-        <footer className="site-footer">
-          <div className="wrap footer-inner">
-            <Link href="/" className="brand"><span className="brand-mark"><ArrowLeftRight size={18} /></span>{SITE_NAME}</Link>
-            <p>Direct file sharing between your devices.</p>
-            <Link href="/#faq" className="nav-link">Help &amp; FAQ</Link>
-          </div>
-        </footer>
+        <PairingProvider>
+          {children}
+          <SiteFooter />
+        </PairingProvider>
       </body>
     </html>
   );

@@ -3,7 +3,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { browserDownloadLimit, canSaveDirectly, fileCategory, fileKey, openDownloadTarget, previewKind, previewLimit, receiveFiles, safeName } from "@/lib/files";
-import type { FileCategory, SharedFile } from "@/lib/files";
+import type { DirectInfo, FileCategory, SharedFile } from "@/lib/files";
+import { connectDirect, directDownloadUrl, directPreviewUrl, directThumbUrl, directUploadUrl } from "@/lib/direct";
+import type { DirectLink } from "@/lib/direct";
 import { pairingLink } from "@/lib/pairing-link";
 import { connectPeer } from "@/lib/peer";
 
@@ -19,10 +21,12 @@ export interface Viewer {
   /** Object URL once the content has arrived. */
   url?: string;
   /** What the object URL contains. */
-  kind?: "image" | "video" | "audio" | "pdf";
+  kind?: "image" | "video" | "audio" | "pdf" | "text";
   percent: number;
   error?: string;
 }
+
+export interface Upload { id: number; name: string; percent: number; state: "sending" | "done" | "failed" }
 
 interface Receiver {
   fail: (message: string) => void;
@@ -42,6 +46,13 @@ interface Pairing {
   viewer?: Viewer;
   /** Gallery thumbnails already received, by fileKey(). */
   thumbs: ReadonlyMap<string, string>;
+  /** Address of a thumbnail the browser can load straight from the phone, when available. */
+  thumbUrl: (file: SharedFile) => string | undefined;
+  /** True when this computer can talk to the phone's file server directly (fast previews, downloads and uploads). */
+  fastLink: boolean;
+  uploads: Upload[];
+  /** Send files from this computer to the phone. */
+  upload: (files: File[]) => void;
   start: () => void;
   startNewSession: () => void;
   disconnect: () => void;
@@ -63,7 +74,7 @@ export function usePairing() {
   return value;
 }
 
-const emptyGroups = (): Record<FileCategory, SharedFile[]> => ({ photos: [], videos: [], audio: [], documents: [], apps: [], other: [] });
+const emptyGroups = (): Record<FileCategory, SharedFile[]> => ({ photos: [], videos: [], audio: [], documents: [], apps: [] });
 const maxParallelThumbnails = 4;
 
 export function PairingProvider({ children }: { children: ReactNode }) {
@@ -82,7 +93,14 @@ export function PairingProvider({ children }: { children: ReactNode }) {
   const requested = useRef(new Set<string>());
   const thumbQueue = useRef<SharedFile[]>([]);
   const thumbsInFlight = useRef(0);
-  const previews = useRef(new Map<string, { url: string; kind: "image" | "video" | "audio" | "pdf" }>());
+  const previews = useRef(new Map<string, { url: string; kind: NonNullable<Viewer["kind"]> }>());
+  const [direct, setDirect] = useState<DirectLink>();
+  const [catalogVersion, setCatalogVersion] = useState(0);
+  const [uploads, setUploads] = useState<Upload[]>([]);
+  const uploadId = useRef(0);
+  // "probing" while the browser checks whether it can reach the phone directly.
+  const directState = useRef<"none" | "probing" | "ready">("none");
+  const deferredThumbs = useRef<SharedFile[]>([]);
 
   const grouped = useMemo(() => {
     const result = emptyGroups();
@@ -98,6 +116,9 @@ export function PairingProvider({ children }: { children: ReactNode }) {
     thumbsInFlight.current = 0;
     setThumbs(new Map());
     setViewer(undefined);
+    setDirect(undefined);
+    directState.current = "none";
+    deferredThumbs.current = [];
   }, []);
 
   const pumpRef = useRef<() => void>(() => {});
@@ -124,6 +145,11 @@ export function PairingProvider({ children }: { children: ReactNode }) {
   const loadThumbnail = useCallback((file: SharedFile) => {
     const key = fileKey(file);
     if (requested.current.has(key) || !transfer.current) return;
+    if (directState.current === "ready") return;
+    if (directState.current === "probing") {
+      deferredThumbs.current.push(file);
+      return;
+    }
     requested.current.add(key);
     thumbQueue.current.push(file);
     pumpThumbnails();
@@ -140,13 +166,31 @@ export function PairingProvider({ children }: { children: ReactNode }) {
             requested.current.clear();
             thumbQueue.current = [];
             setThumbs(new Map());
+            setCatalogVersion((value) => value + 1);
             setFiles(catalog);
             setCatalogReady(true);
             setSyncing(false);
             // Preload the first screen of each gallery so it is ready when opened.
             for (const file of catalog.filter((item) => ["photos", "videos"].includes(fileCategory(item))).slice(0, 48)) loadThumbnail(file);
           },
-          onAccepted: () => setStatus({ phase: "connected" }),
+          onAccepted: (info?: DirectInfo) => {
+            setStatus({ phase: "connected" });
+            if (!info) return;
+            directState.current = "probing";
+            void connectDirect(info).then((link) => {
+              if (transfer.current === undefined || directState.current !== "probing") return;
+              if (link) {
+                directState.current = "ready";
+                deferredThumbs.current = [];
+                setDirect(link);
+              } else {
+                // Browser could not reach the phone (different network, blocked or mixed content): use the encrypted channel.
+                directState.current = "none";
+                const waiting = deferredThumbs.current.splice(0);
+                for (const file of waiting) loadThumbnail(file);
+              }
+            });
+          },
           onDenied: () => {
             transfer.current?.fail("Connection declined.");
             transfer.current = undefined;
@@ -206,6 +250,7 @@ export function PairingProvider({ children }: { children: ReactNode }) {
     setSyncing(false);
     setNotice("");
     setActiveDownload(undefined);
+    setUploads([]);
     clearCaches();
   }, [clearCaches]);
 
@@ -238,6 +283,17 @@ export function PairingProvider({ children }: { children: ReactNode }) {
   const view = useCallback((file: SharedFile) => {
     const connection = transfer.current;
     if (!connection) return;
+    if (direct) {
+      const kind = previewKind(file);
+      if (!kind) {
+        setViewer({ file, percent: 100 });
+        return;
+      }
+      // The browser streams straight from the phone, so the picture or video starts right away.
+      const original = kind !== "image" || /gif|svg/.test(file.type);
+      setViewer({ file, kind, url: directPreviewUrl(direct, file, catalogVersion, original), percent: 100 });
+      return;
+    }
     const cached = previews.current.get(fileKey(file));
     if (cached) {
       setViewer({ file, url: cached.url, kind: cached.kind, percent: 100 });
@@ -266,12 +322,64 @@ export function PairingProvider({ children }: { children: ReactNode }) {
       setViewer((current) => current?.file === file
         ? { ...current, error: error instanceof Error ? error.message : "Could not load this file." } : current);
     }).finally(() => { busy.current = false; });
-  }, []);
+  }, [direct, catalogVersion]);
 
   const closeViewer = useCallback(() => setViewer(undefined), []);
 
   const download = useCallback(async (file: SharedFile) => {
     const connection = transfer.current;
+    if (direct) {
+      if (busy.current) return;
+      busy.current = true;
+      setNotice("");
+      setActiveDownload({ id: file.id, percent: 0 });
+      try {
+        // Fetching (rather than opening the address) works on plain-http local sites, where browsers refuse a navigation.
+        const big = file.size === null ? canSaveDirectly() : file.size > browserDownloadLimit;
+        const target = big && canSaveDirectly() ? await openDownloadTarget(file.name) : undefined;
+        const response = await fetch(directDownloadUrl(direct, file, catalogVersion));
+        if (!response.ok || !response.body) throw new Error("The phone could not send this file. Keep Quick Sharing open on the phone and try again.");
+        const total = Number(response.headers.get("content-length")) || file.size || 0;
+        const reader = response.body.getReader();
+        const parts: Uint8Array<ArrayBuffer>[] = [];
+        let received = 0;
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            received += value.byteLength;
+            if (target) await target.write(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength) as ArrayBuffer);
+            else parts.push(value as Uint8Array<ArrayBuffer>);
+            if (total) setActiveDownload({ id: file.id, percent: Math.min(99, Math.floor(100 * received / total)) });
+          }
+        } catch (error) {
+          await target?.abort().catch(() => {});
+          throw error;
+        }
+        if (target) {
+          await target.close();
+          setNotice(`Saved ${file.name}.`);
+        } else {
+          const url = URL.createObjectURL(new Blob(parts, { type: response.headers.get("content-type") ?? file.type }));
+          const anchor = document.createElement("a");
+          anchor.href = url;
+          anchor.download = safeName(file.name);
+          document.body.append(anchor);
+          anchor.click();
+          anchor.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 30_000);
+          setNotice(`Downloaded ${file.name}.`);
+        }
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError")) {
+          setNotice(error instanceof Error ? error.message : "Could not download this file.");
+        }
+      } finally {
+        busy.current = false;
+        setActiveDownload(undefined);
+      }
+      return;
+    }
     if (!connection || busy.current) return;
     busy.current = true;
     setNotice("");
@@ -301,12 +409,33 @@ export function PairingProvider({ children }: { children: ReactNode }) {
       busy.current = false;
       setActiveDownload(undefined);
     }
-  }, []);
+  }, [direct, catalogVersion]);
+
+  const thumbUrl = useCallback((file: SharedFile) => direct ? directThumbUrl(direct, file, catalogVersion) : undefined, [direct, catalogVersion]);
+
+  const upload = useCallback((chosen: File[]) => {
+    if (!direct) {
+      setNotice("Sending files to your phone needs a direct connection. Keep both devices on the same Wi-Fi or hotspot, then pair again.");
+      return;
+    }
+    setNotice("");
+    for (const file of chosen) {
+      const id = ++uploadId.current;
+      const update = (change: Partial<Upload>) => setUploads((current) => current.map((item) => item.id === id ? { ...item, ...change } : item));
+      setUploads((current) => [{ id, name: file.name, percent: 0, state: "sending" as const }, ...current].slice(0, 12));
+      const request = new XMLHttpRequest();
+      request.open("POST", directUploadUrl(direct, file));
+      request.upload.onprogress = (event) => { if (event.lengthComputable) update({ percent: Math.floor(100 * event.loaded / event.total) }); };
+      request.onload = () => update(request.status === 200 ? { percent: 100, state: "done" } : { state: "failed" });
+      request.onerror = () => update({ state: "failed" });
+      request.send(file);
+    }
+  }, [direct]);
 
   const value = useMemo<Pairing>(() => ({
-    status, files, grouped, catalogReady, syncing, notice, activeDownload, viewer, thumbs,
+    status, files, grouped, catalogReady, syncing, notice, activeDownload, viewer, thumbs, thumbUrl, fastLink: direct !== undefined, uploads, upload,
     start, startNewSession, disconnect, sync, loadThumbnail, view, closeViewer, download,
-  }), [status, files, grouped, catalogReady, syncing, notice, activeDownload, viewer, thumbs, start, startNewSession, disconnect, sync, loadThumbnail, view, closeViewer, download]);
+  }), [status, files, grouped, catalogReady, syncing, notice, activeDownload, viewer, thumbs, thumbUrl, direct, uploads, upload, start, startNewSession, disconnect, sync, loadThumbnail, view, closeViewer, download]);
 
   return <PairingContext.Provider value={value}>{children}</PairingContext.Provider>;
 }

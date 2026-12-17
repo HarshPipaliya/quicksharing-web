@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, CircleAlert, Link2, LoaderCircle, Monitor, RefreshCw, ScanLine } from "lucide-react";
+import { Check, CircleAlert, Link2, LoaderCircle, Monitor, RefreshCw, ScanLine, Wifi } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { usePairing } from "@/components/pairing-provider";
 import { isLoopbackHostname } from "@/lib/pairing-link";
@@ -14,7 +14,16 @@ export function DesktopPairing() {
   const [copied, setCopied] = useState(false);
   const [showLink, setShowLink] = useState(false);
   const linkInput = useRef<HTMLInputElement>(null);
+  const [slow, setSlow] = useState(false);
   const { phase } = status;
+  const code = status.phase === "waiting" ? status.link : "";
+
+  // If nobody scans the code for a while, the usual cause is that the phone is on a different network.
+  useEffect(() => {
+    if (!code) return;
+    const timer = setTimeout(() => setSlow(true), 25_000);
+    return () => { clearTimeout(timer); setSlow(false); };
+  }, [code]);
 
   useEffect(() => start(), [start]);
 
@@ -67,6 +76,13 @@ export function DesktopPairing() {
         )}
         {status.phase === "waiting" && showLink && (
           <input className="text-input link-field" ref={linkInput} aria-label="Pairing link" value={status.link} readOnly />
+        )}
+        {status.phase === "waiting" && (
+          <p className={`wifi-hint${slow ? " alert" : ""}`} role="status">
+            <Wifi size={15} />
+            {slow ? "Still waiting for your phone. Make sure the phone and computer are on the same Wi-Fi or connected through the same mobile hotspot."
+              : "Keep your phone and computer on the same Wi-Fi or mobile hotspot."}
+          </p>
         )}
         {status.phase === "waiting" && isLoopbackHostname(new URL(status.link).hostname) && (
           <p className="network-hint">For a phone to reach this local server, open the desktop page using your computer’s Wi-Fi IP address.</p>

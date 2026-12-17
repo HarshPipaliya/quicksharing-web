@@ -1,4 +1,4 @@
-import { Film, FileText, Folder, Image as ImageIcon, Music, Package } from "lucide-react";
+import { Film, FileText, Image as ImageIcon, Music, Package } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { FileCategory } from "@/lib/files";
 
@@ -19,7 +19,6 @@ export const sections: readonly Section[] = [
   { key: "audio", slug: "music", label: "Music", noun: "song", icon: Music, media: false },
   { key: "documents", slug: "documents", label: "Documents", noun: "document", icon: FileText, media: false },
   { key: "apps", slug: "apps", label: "Apps", noun: "app", icon: Package, media: false },
-  { key: "other", slug: "other", label: "Other files", noun: "file", icon: Folder, media: false },
 ];
 
 export function sectionFor(slug: string) {
