@@ -20,10 +20,17 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   async rewrites() {
-    return [{
-      source: "/socket.io",
-      destination: new URL("/socket.io/", pairingApiOrigin).href,
-    }];
+    return [
+      {
+        source: "/socket.io",
+        destination: new URL("/socket.io/", pairingApiOrigin).href,
+      },
+      // Sign-in, sending files and share links. Lets the website call the API without CORS.
+      {
+        source: "/api/:path*",
+        destination: `${new URL(pairingApiOrigin).origin}/api/:path*`,
+      },
+    ];
   },
 };
 

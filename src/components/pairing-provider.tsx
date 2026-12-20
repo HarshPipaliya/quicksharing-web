@@ -12,7 +12,8 @@ import { connectPeer } from "@/lib/peer";
 export type PairingStatus =
   | { phase: "idle" | "starting" | "connecting" | "awaiting" | "connected" }
   | { phase: "waiting"; link: string; expiresAt: number }
-  | { phase: "ended"; message: string };
+  /** `afterPhone` is false when the session ended before any phone connected (for example the connection dropped). */
+  | { phase: "ended"; message: string; afterPhone: boolean };
 
 export type FilterKey = FileCategory | "all";
 
@@ -195,7 +196,7 @@ export function PairingProvider({ children }: { children: ReactNode }) {
             transfer.current?.fail("Connection declined.");
             transfer.current = undefined;
             channel.close();
-            setStatus({ phase: "ended", message: "The connection was declined on your phone." });
+            setStatus({ phase: "ended", message: "The connection was declined on your phone.", afterPhone: true });
           },
         });
         setStatus({ phase: "awaiting" });
@@ -204,7 +205,11 @@ export function PairingProvider({ children }: { children: ReactNode }) {
         transfer.current?.fail(message);
         transfer.current = undefined;
         setSyncing(false);
-        setStatus((current) => current.phase === "ended" ? current : { phase: "ended", message });
+        setStatus((current) => current.phase === "ended" ? current : {
+          phase: "ended",
+          message,
+          afterPhone: !["idle", "starting", "waiting"].includes(current.phase),
+        });
       },
     });
   }, [session, wanted, loadThumbnail]);

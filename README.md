@@ -36,3 +36,8 @@ npm start
 ```
 
 The public landing page is pre-rendered, has canonical and social metadata, and appears in the sitemap. The scanner and share pages are marked `noindex`. The display name is defined in `src/lib/site.ts`.
+
+
+## Sending by link or email, light and dark mode
+
+The home page also lets people send files by link or email. These calls go to the API's `/api` routes (see the API README). Next.js forwards `/api` to `PAIRING_API_ORIGIN`, the same as `/socket.io`; if you set `NEXT_PUBLIC_API_URL` the browser calls that address directly, so add the website's address to the API's `WEB_ORIGINS`. Share links open at `/t/<id>`. The sign-in token and the light or dark choice are kept in the browser's local storage.
