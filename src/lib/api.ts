@@ -22,14 +22,15 @@ const EMAIL_KEY = "qs.email";
 const CHANGED = "qs:session";
 
 export interface Session { token: string; email: string }
+let memorySession = "";
 
 function read(): string {
   try {
     const token = localStorage.getItem(TOKEN_KEY);
     const email = localStorage.getItem(EMAIL_KEY);
-    return token && email ? JSON.stringify({ token, email }) : "";
+    return token && email ? JSON.stringify({ token, email }) : memorySession;
   } catch {
-    return "";
+    return memorySession;
   }
 }
 
@@ -42,11 +43,12 @@ export function saveSession(token: string, email: string) {
   try {
     localStorage.setItem(TOKEN_KEY, token);
     localStorage.setItem(EMAIL_KEY, email);
-  } catch { /* Private mode: the session lasts until the page closes. */ }
+  } catch { memorySession = JSON.stringify({ token, email }); }
   window.dispatchEvent(new Event(CHANGED));
 }
 
 export function clearSession() {
+  memorySession = "";
   try {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(EMAIL_KEY);
@@ -135,4 +137,4 @@ export function uploadTransfer(form: FormData, token: string, onProgress: (perce
   return { promise, cancel: () => request.abort() };
 }
 
-export interface Limits { maxFileBytes: number | null; maxTransferBytes: number | null; maxExpiryHours: number; maxFiles: number }
+export interface Limits { maxFileBytes: number | null; maxTransferBytes: number | null; maxExpiryHours: number | null; maxFiles: number }

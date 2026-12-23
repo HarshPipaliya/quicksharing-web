@@ -4,6 +4,7 @@ import { ArrowLeftRight, ScanLine } from "lucide-react";
 import { PairingProvider } from "@/components/pairing-provider";
 import { ThemeToggle, themeScript } from "@/components/theme-toggle";
 import { SiteFooter } from "@/components/site-footer";
+import { AuthProvider, LoginButton } from "@/components/auth-dialog";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import "@fontsource-variable/manrope";
 import "./globals.css";
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
       <body>
+        <AuthProvider>
         <a className="skip-link" href="#main">Skip to content</a>
         <header className="site-header">
           <div className="wrap header-inner">
@@ -39,6 +41,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <Link className="nav-link" href="/#faq">FAQ</Link>
               <ThemeToggle />
               <Link className="button nav-button" href="/scan"><ScanLine size={17} /> Scanner</Link>
+              <LoginButton />
             </nav>
           </div>
         </header>
@@ -46,6 +49,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           {children}
           <SiteFooter />
         </PairingProvider>
+        </AuthProvider>
       </body>
     </html>
   );

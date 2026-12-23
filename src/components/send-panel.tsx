@@ -3,12 +3,13 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { Dispatch, FormEvent, SetStateAction } from "react";
 import { ArrowLeft, Check, CircleAlert, Clock, Copy, ExternalLink, File as FileIcon, Link2, LoaderCircle, Lock, Mail, Plus, X } from "lucide-react";
-import { api, ApiError, clearSession, saveSession, uploadTransfer, useSession } from "@/lib/api";
+import { api, ApiError, clearSession, getSession, uploadTransfer, useSession } from "@/lib/api";
 import type { Limits, TransferResult } from "@/lib/api";
+import { useLogin } from "@/components/auth-dialog";
 import { formatBytes } from "@/lib/files";
 
 type Tab = "link" | "email";
-type Step = "form" | "code" | "sending" | "done";
+type Step = "form" | "sending" | "done";
 
 const expiryChoices = [
   { hours: 1, label: "1 hour" },
@@ -24,6 +25,7 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** The "send files" screen. It replaces the home page hero once files are chosen (like WeTransfer or TransferNow). */
 export function SendPanel({ files, setFiles, onClose }: { files: File[]; setFiles: Dispatch<SetStateAction<File[]>>; onClose: () => void }) {
   const session = useSession();
+  const openLogin = useLogin();
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -32,24 +34,25 @@ export function SendPanel({ files, setFiles, onClose }: { files: File[]; setFile
   const [tab, setTab] = useState<Tab>("link");
   const [step, setStep] = useState<Step>("form");
   const [limits, setLimits] = useState<Limits>();
-  const [fromEmail, setFromEmail] = useState("");
   const [toEmails, setToEmails] = useState("");
   const [title, setTitle] = useState(files[0]?.name.replace(/\.[^.]+$/, "") ?? "");
   const [description, setDescription] = useState("");
   const [protect, setProtect] = useState(false);
   const [password, setPassword] = useState("");
   const [expiry, setExpiry] = useState(72);
-  const [code, setCode] = useState("");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
   const [percent, setPercent] = useState(0);
-  const [wait, setWait] = useState(0);
   const [result, setResult] = useState<TransferResult>();
   const [copied, setCopied] = useState(false);
 
   const token = session?.token;
   const sending = step === "sending";
-  const choices = expiryChoices.filter(({ hours }) => !limits || hours <= limits.maxExpiryHours);
+  const maxExpiry = limits?.maxExpiryHours;
+  const choices = expiryChoices.filter(({ hours }) => maxExpiry == null || hours <= maxExpiry);
+  if (maxExpiry != null && maxExpiry < 72 && !choices.some(({ hours }) => hours === maxExpiry)) {
+    choices.push({ hours: maxExpiry, label: `${maxExpiry} hours` });
+  }
+  const selectedExpiry = Math.min(expiry, maxExpiry ?? expiry);
   const total = files.reduce((sum, file) => sum + file.size, 0);
 
   useEffect(() => {
@@ -57,7 +60,6 @@ export function SendPanel({ files, setFiles, onClose }: { files: File[]; setFile
     api<Limits>("/transfers/limits", { token }).then((value) => {
       if (!live) return;
       setLimits(value);
-      setExpiry((current) => Math.min(current, value.maxExpiryHours));
     }).catch(() => {});
     return () => { live = false; };
   }, [token]);
@@ -67,19 +69,12 @@ export function SendPanel({ files, setFiles, onClose }: { files: File[]; setFile
     panel.current?.querySelector<HTMLElement>("input:not([type=hidden]):not([type=checkbox]), textarea")?.focus();
   }, []);
 
-  useEffect(() => {
-    if (wait <= 0) return;
-    const timer = setTimeout(() => setWait((value) => value - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [wait]);
-
   function close() {
     if (sending) return;
     onClose();
   }
 
   function problem(): string {
-    if (!session && !emailPattern.test(fromEmail.trim())) return "Enter your email address in “From”. We use it to verify you and to tell the recipient who sent the files.";
     if (!title.trim()) return "Add a title so people know what the files are.";
     if (tab === "email") {
       const list = toEmails.split(/[\s,;]+/).filter(Boolean);
@@ -99,21 +94,6 @@ export function SendPanel({ files, setFiles, onClose }: { files: File[]; setFile
     return "";
   }
 
-  async function requestCode() {
-    setBusy(true);
-    setError("");
-    try {
-      await api("/auth/otp", { json: { email: fromEmail.trim() } });
-      setCode("");
-      setStep("code");
-      setWait(30);
-    } catch (failure) {
-      setError(failure instanceof ApiError ? failure.message : "Could not send the code. Please try again.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function send(authToken: string) {
     setStep("sending");
     setPercent(0);
@@ -124,7 +104,7 @@ export function SendPanel({ files, setFiles, onClose }: { files: File[]; setFile
     form.append("title", title.trim());
     form.append("description", description.trim());
     if (tab === "link") {
-      form.append("expiresInHours", String(expiry));
+      form.append("expiresInHours", String(selectedExpiry));
       if (protect && password) form.append("password", password);
     } else {
       form.append("recipients", toEmails);
@@ -139,11 +119,10 @@ export function SendPanel({ files, setFiles, onClose }: { files: File[]; setFile
     } catch (failure) {
       if (failure instanceof ApiError && failure.code === "ABORTED") { setStep("form"); return; }
       if (failure instanceof ApiError && failure.status === 401) {
-        // The saved sign-in is no longer valid, so ask for a new code.
-        clearSession();
-        setFromEmail((current) => current || session?.email || "");
+        if (getSession()?.token === authToken) clearSession();
         setStep("form");
-        setError("Your sign-in expired. Press Create transfer again to verify your email.");
+        setError("Your sign-in expired. Sign in again to send these files.");
+        openLogin();
         return;
       }
       setStep("form");
@@ -155,25 +134,10 @@ export function SendPanel({ files, setFiles, onClose }: { files: File[]; setFile
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (!token) { openLogin(); return; }
     const issue = problem();
     if (issue) { setError(issue); return; }
-    if (!token) { await requestCode(); return; }
     await send(token);
-  }
-
-  async function verify(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      const signedIn = await api<{ token: string; user: { email: string } }>("/auth/verify", { json: { email: fromEmail.trim(), code: code.trim() } });
-      saveSession(signedIn.token, signedIn.user.email);
-      setBusy(false);
-      await send(signedIn.token);
-    } catch (failure) {
-      setBusy(false);
-      setError(failure instanceof ApiError ? failure.message : "Could not verify the code. Please try again.");
-    }
   }
 
   async function copy() {
@@ -203,7 +167,7 @@ export function SendPanel({ files, setFiles, onClose }: { files: File[]; setFile
       <div className="panel-inner">
         <header className="dlg-head">
           <button className="back-link" type="button" disabled={sending} onClick={close}><ArrowLeft size={16} /> {step === "done" ? "Done" : "Back"}</button>
-          <h2 id={titleId}>{step === "done" ? "Your transfer is ready" : step === "code" ? "Verify your email" : "Send files"}</h2>
+          <h2 id={titleId}>{step === "done" ? "Your transfer is ready" : "Send files"}</h2>
         </header>
 
         {step === "form" && (
@@ -222,14 +186,14 @@ export function SendPanel({ files, setFiles, onClose }: { files: File[]; setFile
               </div>
             </div>
 
-            <label className="field">
+            <div className="field">
               <span>From</span>
               {session ? (
-                <span className="field-static">{session.email} <button className="text-button" type="button" onClick={clearSession}>Not you?</button></span>
+                <span className="field-static">{session.email} <button className="text-button" type="button" onClick={() => { clearSession(); openLogin(); }}>Switch account</button></span>
               ) : (
-                <input className="text-input" type="email" inputMode="email" autoComplete="email" placeholder="you@example.com" value={fromEmail} onChange={(event) => setFromEmail(event.target.value)} />
+                <button className="button secondary-button" type="button" onClick={openLogin}>Sign in with Google</button>
               )}
-            </label>
+            </div>
 
             {tab === "email" && (
               <label className="field">
@@ -246,7 +210,7 @@ export function SendPanel({ files, setFiles, onClose }: { files: File[]; setFile
               {tab === "link" && (
                 <label className="field">
                   <span><Clock size={14} /> Expires after</span>
-                  <select className="text-input" value={expiry} onChange={(event) => setExpiry(Number(event.target.value))}>
+                  <select className="text-input" value={selectedExpiry} onChange={(event) => setExpiry(Number(event.target.value))}>
                     {choices.map(({ hours, label }) => <option key={hours} value={hours}>{label}</option>)}
                   </select>
                 </label>
@@ -272,29 +236,11 @@ export function SendPanel({ files, setFiles, onClose }: { files: File[]; setFile
             )}
 
             {error && <p className="dlg-error" role="alert"><CircleAlert size={16} /> {error}</p>}
-            <button className="button primary-button dlg-submit" type="submit" disabled={busy}>
-              {busy ? <LoaderCircle className="spin" size={17} /> : tab === "link" ? <Link2 size={17} /> : <Mail size={17} />}
-              {busy ? "Please wait…" : tab === "link" ? "Create link" : "Send email"}
+            <button className="button primary-button dlg-submit" type="submit">
+              {tab === "link" ? <Link2 size={17} /> : <Mail size={17} />}
+              {!session ? "Sign in to continue" : tab === "link" ? "Create link" : "Send email"}
             </button>
-            <p className="dlg-fine">Files are deleted automatically when the {tab === "link" ? "link expires" : "transfer expires (up to 3 days)"}.</p>
-          </form>
-        )}
-
-        {step === "code" && (
-          <form className="dlg-body" onSubmit={(event) => void verify(event)}>
-            <p className="dlg-lead">We sent a 6-digit code to <strong>{fromEmail.trim()}</strong>. Enter it to continue. You only need to do this once on this browser.</p>
-            <label className="field">
-              <span>Verification code</span>
-              <input className="text-input code-input" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="123456" autoFocus value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} />
-            </label>
-            {error && <p className="dlg-error" role="alert"><CircleAlert size={16} /> {error}</p>}
-            <button className="button primary-button dlg-submit" type="submit" disabled={busy || code.length !== 6}>
-              {busy ? <LoaderCircle className="spin" size={17} /> : <Check size={17} />}{busy ? "Verifying…" : "Verify and send"}
-            </button>
-            <div className="dlg-links">
-              <button className="text-button" type="button" disabled={wait > 0 || busy} onClick={() => void requestCode()}>{wait > 0 ? `Resend code in ${wait}s` : "Resend code"}</button>
-              <button className="text-button" type="button" onClick={() => { setStep("form"); setError(""); }}>Change email</button>
-            </div>
+            <p className="dlg-fine">Files are deleted automatically when the transfer expires.</p>
           </form>
         )}
 

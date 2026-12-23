@@ -23,7 +23,7 @@ export function SendCard({ onFiles }: { onFiles: (files: File[]) => void }) {
         <span className="icon-tile"><UploadCloud size={22} /></span>
         <div className="send-drop-text">
           <strong>Send files by link or email</strong>
-          <span>Drop files here, or browse. Up to 3 days, optional password.</span>
+          <span>Drop files here, or browse. Optional password protection.</span>
         </div>
         <input ref={input} type="file" multiple hidden onChange={(event) => { add(event.currentTarget.files); event.currentTarget.value = ""; }} />
         <button className="button primary-button" type="button" onClick={() => input.current?.click()}>Select files</button>
