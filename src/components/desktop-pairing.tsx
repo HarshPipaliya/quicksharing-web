@@ -55,10 +55,14 @@ export function DesktopPairing({ variant = "card" }: { variant?: "card" | "phone
     <div className="qr-frame">
       <QRCodeSVG value={status.link} size={240} marginSize={4} level="M" title="Pairing QR code" />
     </div>
+  ) : phase === "idle" || phase === "starting" ? (
+    <div className="qr-frame qr-loading" role="status" aria-label="Creating a pairing code">
+      <span className="qr-skeleton" aria-hidden="true" />
+    </div>
   ) : (
     <div className="pair-empty" role="status">
       {phase === "ended" ? <CircleAlert size={29} /> : <LoaderCircle className="spin" size={29} />}
-      <strong>{phase === "ended" ? "Session closed" : phase === "connecting" || phase === "awaiting" ? "Please click Accept on your phone" : phase === "connected" ? "Opening your files." : "Creating a pairing code."}</strong>
+      <strong>{phase === "ended" ? "Session closed" : phase === "connecting" || phase === "awaiting" ? "Please click Accept on your phone" : "Opening your files."}</strong>
       {status.phase === "ended" && <p>{status.message}</p>}
       {(phase === "connecting" || phase === "awaiting") && <p>Your phone is asking for permission to connect both devices securely.</p>}
     </div>
