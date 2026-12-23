@@ -1,0 +1,174 @@
+/* Homepage layout and its phone pairing presentation. */
+.home-page .hero {
+  min-height: calc(100vh - var(--header-h));
+  min-height: calc(100dvh - var(--header-h));
+  padding-block: clamp(20px, 5vh, 58px);
+}
+
+.hero-phone {
+  min-width: 0;
+  display: grid;
+  justify-items: center;
+  background: radial-gradient(ellipse at center, #dce8ff 4%, transparent 70%);
+}
+
+.phone-wrap { display: grid; justify-items: center; gap: 8px; width: min(100%, 330px); }
+.phone {
+  position: relative;
+  width: clamp(212px, calc((100dvh - var(--header-h) - 122px) * .55), 282px);
+  max-width: 100%;
+  padding: 8px;
+  border-radius: 44px;
+  background: linear-gradient(145deg, #424956, #12151c 45%, #2b303c);
+  box-shadow: 0 0 0 1px #070910, 0 20px 40px #12234a35, inset 0 0 0 1px #5b6275;
+}
+
+.phone-button { position: absolute; width: 4px; border-radius: 2px; background: #2b303c; }
+.phone-button-a { left: -3px; top: 17%; height: 24px; }
+.phone-button-b { left: -3px; top: 25%; height: 42px; }
+.phone-button-c { right: -3px; top: 24%; height: 65px; }
+.phone-screen { position: relative; border-radius: 36px; background: var(--white); padding: 48px 11px 13px; }
+.phone-island { position: absolute; top: 10px; left: 50%; width: 79px; height: 22px; translate: -50%; border-radius: 99px; background: #05060a; }
+.phone-body { display: grid; justify-items: center; gap: 13px; text-align: center; }
+.phone-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 99px; background: var(--mint); color: var(--blue-dark); font-size: 12px; font-weight: 800; }
+.phone-body h2 { max-width: 22ch; font-size: 15px; line-height: 1.3; font-weight: 800; }
+.phone-qr { display: grid; place-items: center; width: 100%; min-height: 145px; border: 1px solid var(--line); border-radius: 14px; }
+.phone-qr .qr-frame { width: 100%; max-width: none; border: 0; padding: 0; box-shadow: none; }
+.phone-qr .qr-frame svg { display: block; width: 100%; height: auto; }
+.phone-note { max-width: 27ch; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+.phone-bar { display: block; width: 86px; height: 4px; margin: 10px auto 0; border-radius: 99px; background: #8b93a3; }
+.phone-actions { min-height: 25px; display: flex; align-items: center; }
+.phone-wrap .network-hint { margin: 0; }
+
+.home-page .home-process {
+  background: #14254b radial-gradient(ellipse at top right, #293e78, transparent 65%);
+  color: #fff;
+  border: 0;
+  padding-block: clamp(50px, 7vw, 94px);
+}
+
+.home-process .section-intro p, .home-process .step-card p { color: #ccd9f3; }
+.home-process .step-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(18px, 5vw, 74px); margin-top: 38px; }
+.home-process .step-card { position: relative; border: 0; border-radius: 0; padding: 0; background: transparent; }
+.home-process .step-card:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 24px;
+  inset-inline: 67px calc(clamp(18px, 5vw, 74px) * -1 + 13px);
+  border-top: 1px dashed #9aafd7;
+}
+.home-process .icon-tile { width: 49px; height: 49px; border-radius: 50%; background: #c5dcff; color: #153b89; }
+.home-process li:nth-child(2) .icon-tile { background: #c4f2dc; color: #145d42; }
+.home-process li:nth-child(3) .icon-tile { background: #f9d2ea; color: #742a63; }
+
+.home-page .steps-features { padding-block: clamp(58px, 8vw, 110px); }
+.home-feature-layout { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(24px, 6vw, 84px); margin-top: 35px; }
+.home-gallery {
+  position: relative;
+  min-height: 350px;
+  overflow: hidden;
+  border-radius: 100px 18px 100px 18px;
+  background: url("https://images.unsplash.com/photo-1731390546590-4ffc63067c78?auto=format&fit=crop&w=1100&q=82") center / cover,
+    linear-gradient(150deg, #8ac6e3, #276779 52%, #153e58 85%);
+}
+.home-gallery img { object-fit: cover; }
+.home-gallery-label {
+  position: absolute;
+  bottom: 28px;
+  left: 25px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 13px;
+  border-radius: 99px;
+  background: #14254be8;
+  color: white;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.home-feature-layout .feature-grid { display: block; margin: 0; }
+.home-feature-layout .feature-card { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 15px; padding: 15px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
+.home-feature-layout .feature-card:first-child { padding-top: 0; }
+.home-feature-layout .feature-card:last-child { border-bottom: 0; padding-bottom: 0; }
+.home-feature-layout h3 { margin-top: 0; }
+.home-feature-layout .icon-tile { background: #dce8ff; color: #204aa5; transition: transform .22s ease; }
+.home-feature-layout li:nth-child(3n + 2) .icon-tile { background: #e9dcff; color: #633fa0; }
+.home-feature-layout li:nth-child(3n) .icon-tile { background: #d1eee0; color: #176347; }
+.home-feature-layout li:hover .icon-tile { transform: translateY(-3px); }
+
+.home-page .home-comparison { background: #eaf2ff; }
+.home-comparison .compare { border: 0; background: transparent; }
+.home-comparison .compare thead th { background: transparent; color: #354975; }
+.home-comparison .compare tbody tr:last-child { background: #d8e6ff; color: #173e91; }
+
+.home-page .guide-section { display: grid; grid-template-columns: minmax(0, .75fr) minmax(0, 1.25fr); gap: 26px clamp(26px, 6vw, 85px); }
+.home-page .guide-section .seo-text { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
+.home-transfer-art { display: flex; justify-content: center; align-items: center; gap: 15px; padding: 27px 12px; color: #245ed5; background: radial-gradient(ellipse at center, #dce8ff, transparent 70%); }
+.home-transfer-art > svg:last-child { color: #6546a1; }
+.home-transfer-art span { display: grid; place-items: center; width: 49px; height: 49px; color: #16694d; background: #d0eee3; border-radius: 50%; }
+.home-page .faq-section { border-top: 1px solid var(--line); }
+.home-page .faq-list summary svg { transition: transform .2s ease; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .home-page .hero-phone { animation: home-rise 720ms cubic-bezier(.2, .75, .25, 1) both; }
+  .home-page .home-entered { animation: home-rise 680ms cubic-bezier(.2, .75, .25, 1) both; }
+  .home-process .step-card:nth-child(2) { animation-delay: 110ms; }
+  .home-process .step-card:nth-child(3) { animation-delay: 220ms; }
+  .home-process .home-entered .icon-tile { animation: home-icon-pop 650ms ease-out both; animation-delay: inherit; }
+  .home-transfer-art.home-entered span { animation: home-transfer 850ms ease-in-out 220ms both; }
+}
+
+@keyframes home-rise {
+  from { opacity: .2; translate: 0 28px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes home-icon-pop {
+  0% { scale: .72; }
+  65% { scale: 1.13; }
+  100% { scale: 1; }
+}
+
+@keyframes home-transfer {
+  0% { translate: -12px 0; }
+  60% { translate: 12px 0; }
+  100% { translate: 0 0; }
+}
+
+@media (min-width: 901px) and (max-height: 660px) {
+  .home-page .hero { padding-block: 16px; }
+  .home-page .hero h1 { font-size: clamp(42px, 4.5vw, 61px); margin-block: 15px 12px; }
+  .home-page .hero-actions, .home-page .hero-benefits { margin-top: 14px; }
+}
+
+@media (max-width: 900px) {
+  .home-page .hero { padding-block: 34px; gap: 28px; }
+  .phone { width: 232px; }
+}
+
+@media (max-width: 760px) {
+  .home-feature-layout, .home-page .guide-section { grid-template-columns: 1fr; }
+  .home-page .guide-section .seo-text { grid-column: auto; grid-row: auto; }
+  .home-gallery { min-height: 280px; border-radius: 58px 14px 58px 14px; }
+  .home-process .step-list { grid-template-columns: 1fr; gap: 27px; }
+  .home-process .step-card:not(:last-child)::after { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-page .feature-card .icon-tile, .home-page .faq-list summary svg { transition: none; }
+  .home-page .feature-card:hover .icon-tile { transform: none; }
+}
+
+@media (max-width: 540px) {
+  .home-page .hero { padding-block: 11px; gap: 16px; }
+  .home-page .hero h1 { margin-block: 10px; font-size: clamp(35px, 10vw, 48px); }
+  .home-page .hero-copy > p { line-height: 1.48; }
+  .home-page .hero-actions { margin-top: 13px; gap: 7px; }
+  .home-page .hero-actions .button { min-height: 42px; padding-inline: 9px; font-size: 13px; gap: 5px; }
+  .home-page .hero-benefits { margin-top: 12px; gap: 8px 13px; }
+  .home-page .phone { width: 210px; }
+  .home-page .phone-screen { padding: 38px 11px 11px; }
+  .home-page .phone-body { gap: 8px; }
+  .home-page .phone-note { font-size: 11px; }
+}

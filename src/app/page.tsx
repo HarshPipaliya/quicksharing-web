@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AppWindow, ArrowDownToLine, ArrowUpRight, ChevronDown, FileText, FolderOpen, Image as ImageIcon, Music, ScanLine, ShieldCheck, UploadCloud, Wifi, Zap } from "lucide-react";
+import { AppWindow, ArrowDownToLine, ArrowRight, ArrowUpRight, ChevronDown, FileText, FolderOpen, Image as ImageIcon, Laptop, Music, ScanLine, ShieldCheck, Smartphone, UploadCloud, Wifi, Zap } from "lucide-react";
 import { DesktopPairing } from "@/components/desktop-pairing";
+import { HomeMotion } from "@/components/home-motion";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
+import "./home.css";
 
 export const metadata: Metadata = {
   title: { absolute: `${SITE_NAME} | Transfer Photos, Videos & Files from Phone to PC over Wi-Fi` },
@@ -67,7 +69,8 @@ const jsonLd = {
 
 export default function Home() {
   return (
-    <main id="main">
+    <main id="main" className="home-page">
+      <HomeMotion />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       <section className="hero wrap" aria-labelledby="hero-title">
         <div className="hero-copy">
@@ -83,10 +86,10 @@ export default function Home() {
             <span><Zap size={16} /> Direct file transfer</span>
           </div>
         </div>
-        <div className="pair-stage"><DesktopPairing /></div>
+        <div className="hero-phone"><DesktopPairing variant="phone" /></div>
       </section>
 
-      <section className="steps-section" id="how-it-works" aria-labelledby="steps-title">
+      <section className="steps-section home-process" id="how-it-works" aria-labelledby="steps-title">
         <div className="wrap">
           <div className="section-intro">
             <h2 id="steps-title">How it works</h2>
@@ -94,8 +97,8 @@ export default function Home() {
           </div>
           <ol className="step-list">
             {steps.map(({ icon: Icon, title, text }) => (
-              <li className="step-card" key={title}>
-                <span className="icon-tile"><Icon size={21} /></span>
+              <li className="step-card home-reveal" key={title}>
+                <span className="icon-tile"><Icon size={26} /></span>
                 <h3>{title}</h3>
                 <p>{text}</p>
               </li>
@@ -109,24 +112,28 @@ export default function Home() {
           <h2 id="features-title">Everything on your phone, on your computer</h2>
           <p>Quick Sharing turns your browser into a window onto your phone’s files.</p>
         </div>
-        <ul className="feature-grid">
-          {features.map(({ icon: Icon, title, text }) => (
-            <li className="feature-card" key={title}>
-              <span className="icon-tile"><Icon size={21} /></span>
-              <h3>{title}</h3>
-              <p>{text}</p>
-            </li>
-          ))}
-        </ul>
+        <div className="home-feature-layout">
+          <div className="home-gallery home-reveal" aria-hidden="true">
+            <span className="home-gallery-label"><ImageIcon size={19} /> Camera album</span>
+          </div>
+          <ul className="feature-grid">
+            {features.map(({ icon: Icon, title, text }) => (
+              <li className="feature-card home-reveal" key={title}>
+                <span className="icon-tile"><Icon size={23} /></span>
+                <div><h3>{title}</h3><p>{text}</p></div>
+              </li>
+            ))}
+          </ul>
+        </div>
       </section>
 
-      <section className="steps-section" aria-labelledby="compare-title">
+      <section className="steps-section home-comparison" aria-labelledby="compare-title">
         <div className="wrap">
           <div className="section-intro">
             <h2 id="compare-title">A faster way to move files from phone to PC</h2>
             <p>How Quick Sharing compares with the usual options.</p>
           </div>
-          <div className="compare-wrap">
+          <div className="compare-wrap home-reveal" tabIndex={0} role="region" aria-labelledby="compare-title">
             <table className="compare">
               <thead><tr><th scope="col">Method</th><th scope="col">The catch</th><th scope="col">The experience</th></tr></thead>
               <tbody>{comparison.map(([method, catch_, experience]) => <tr key={method}><td>{method}</td><td>{catch_}</td><td>{experience}</td></tr>)}</tbody>
@@ -137,6 +144,11 @@ export default function Home() {
 
       <section className="wrap guide-section" aria-labelledby="guide-title">
         <div className="section-intro"><h2 id="guide-title">Wireless file transfer between phone and computer</h2></div>
+        <div className="home-transfer-art home-reveal" aria-hidden="true">
+          <Smartphone size={66} strokeWidth={1.4} />
+          <span><ArrowRight size={30} /></span>
+          <Laptop size={82} strokeWidth={1.4} />
+        </div>
         <div className="seo-text">
           <p>Quick Sharing is a free wireless file transfer tool for Android phones, iPhones and computers. Instead of plugging in a USB cable, emailing files to yourself or waiting for a cloud upload, you scan a QR code and your phone’s library opens in your browser. It is built for the everyday jobs people search for: copying holiday photos to a laptop, moving videos to edit on a PC, sending a PDF to a desktop, backing up documents or grabbing an APK.</p>
           <h3>Send photos from phone to computer in original quality</h3>
@@ -153,7 +165,7 @@ export default function Home() {
           <h2 id="faq-title">Frequently asked questions</h2>
           <Link className="text-button" href="/scan">Go to scanner <ArrowUpRight size={16} /></Link>
         </div>
-        <div className="faq-list">
+        <div className="faq-list home-reveal">
           {questions.map(({ title, text }) => (
             <details key={title}><summary>{title}<ChevronDown size={18} /></summary><p>{text}</p></details>
           ))}
