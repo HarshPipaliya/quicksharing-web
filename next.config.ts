@@ -23,6 +23,9 @@ const nextConfig: NextConfig = {
     return [{
       source: "/socket.io",
       destination: new URL("/socket.io/", pairingApiOrigin).href,
+    }, {
+      source: "/api/:path*",
+      destination: new URL("/api/:path*", pairingApiOrigin).href,
     }];
   },
 };

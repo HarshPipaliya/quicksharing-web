@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AppWindow, ArrowDownToLine, ArrowRight, ArrowUpRight, ChevronDown, FileText, FolderOpen, Image as ImageIcon, Laptop, Music, ScanLine, ShieldCheck, Smartphone, UploadCloud, Wifi, Zap } from "lucide-react";
-import { DesktopPairing } from "@/components/desktop-pairing";
+import { AppWindow, ArrowDownToLine, ArrowRight, ArrowUpRight, ChevronDown, FileText, FolderOpen, Image as ImageIcon, Laptop, Music, ScanLine, ShieldCheck, Smartphone, UploadCloud } from "lucide-react";
+import { CloudShare } from "@/components/cloud-share";
 import { HomeMotion } from "@/components/home-motion";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 import "./home.css";
@@ -39,13 +39,13 @@ const steps = [
 const questions = [
   { title: "How do I transfer photos from my phone to my computer without a cable?", text: "Open Quick Sharing on your computer, scan the QR code with the Quick Sharing app on your phone and tap Allow. Your photos appear in the browser grouped by album. Open one to preview it or press the download button to save the original file." },
   { title: "Does it work with Android and iPhone?", text: "The Quick Sharing app on Android shares photos, videos, music, documents and apps. On iPhone you can share photos, videos and files you pick. Any modern browser on Windows, macOS, Linux or ChromeOS works on the computer." },
-  { title: "Is Quick Sharing free and do I need an account?", text: "It is free and there is no account or sign-up. Just scan and share." },
-  { title: "Are my files uploaded to the internet?", text: "No. Files are read from your phone and sent straight to your browser over your local network. Our pairing service only helps the two devices find each other." },
+  { title: "Is Quick Sharing free and do I need an account?", text: "Direct device transfers are free and work without an account. Sign in with Google to send files by link or email on the Free plan." },
+  { title: "Are my files uploaded to the internet?", text: "Direct transfers travel between your devices. When you choose to share by link or email, the files are uploaded to cloud storage and kept until the transfer expires." },
   { title: "Do both devices need the same Wi-Fi?", text: "Yes. Connect both devices to the same Wi-Fi network or use a mobile hotspot. Some guest networks block devices from talking to one another, so try your hotspot if pairing stalls." },
   { title: "Which files can I share?", text: "You can share photos, videos, documents and other files available in your phone’s file picker. Your computer can preview common image, audio and video formats. For files larger than 512 MB, use a desktop browser that can save directly to disk, such as Chrome or Edge over HTTPS." },
   { title: "Can I share a whole folder?", text: "Choose Share media folder on your phone to list its photos, videos and audio in the desktop tab. If your phone’s picker only offers individual files, you can select several at once." },
   { title: "What if my phone can’t scan the code?", text: "Copy the pairing link from your computer and open it on your phone. The scanner page also accepts a QR-code image or a pasted pairing link." },
-  { title: "Where do my files go?", text: "Files move directly between your browsers and remain available while both tabs are connected. The pairing service handles the connection and keeps temporary device platform records. Your files stay out of server storage." },
+  { title: "Where do my files go?", text: "Files move directly between your browsers and remain available while both tabs are connected. The pairing service handles the connection and keeps temporary device platform records. Files shared by link or email are kept in cloud storage until expiry." },
 ];
 
 const jsonLd = {
@@ -72,22 +72,7 @@ export default function Home() {
     <main id="main" className="home-page">
       <HomeMotion />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
-      <section className="hero wrap" aria-labelledby="hero-title">
-        <div className="hero-copy">
-          <div className="network-pill"><Wifi size={16} /> Built for Wi-Fi and hotspots</div>
-          <h1 id="hero-title">From your phone<br className="wide-break" /> to your <em>computer.</em></h1>
-          <p>Transfer photos, videos and files over Wi-Fi. Scan the QR code, pick what to share, and download it on your computer.</p>
-          <div className="hero-actions">
-            <a className="button primary-button" href="/receive" target="_blank" rel="noopener">Open desktop tab <ArrowUpRight size={17} /></a>
-            <Link className="button secondary-button" href="/scan"><ScanLine size={17} /> Open scanner</Link>
-          </div>
-          <div className="hero-benefits">
-            <span><ShieldCheck size={16} /> No account needed</span>
-            <span><Zap size={16} /> Direct file transfer</span>
-          </div>
-        </div>
-        <div className="hero-phone"><DesktopPairing variant="phone" /></div>
-      </section>
+      <CloudShare />
 
       <section className="steps-section home-process" id="how-it-works" aria-labelledby="steps-title">
         <div className="wrap">

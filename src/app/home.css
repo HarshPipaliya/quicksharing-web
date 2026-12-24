@@ -32,7 +32,14 @@
 .phone-body { display: grid; justify-items: center; gap: 13px; text-align: center; }
 .phone-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 99px; background: var(--mint); color: var(--blue-dark); font-size: 12px; font-weight: 800; }
 .phone-body h2 { max-width: 22ch; font-size: 15px; line-height: 1.3; font-weight: 800; }
-.phone-qr { display: grid; place-items: center; width: 100%; min-height: 145px; border: 1px solid var(--line); border-radius: 14px; }
+/* Always a square, so the phone keeps its shape while loading, showing the code or showing an error. */
+.phone-qr { display: grid; place-items: center; width: 100%; aspect-ratio: 1; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; }
+.phone-qr .pair-empty { gap: 7px; padding: 10px; }
+.phone-qr .pair-empty p { font-size: 11.5px; line-height: 1.45; }
+.phone-qr .qr-scan { position: relative; }
+.phone-qr .qr-scan::after { content: ""; position: absolute; inset-inline: 6%; top: 7%; height: 2px; border-radius: 99px; background: var(--blue); box-shadow: 0 0 10px 3px #276bfd66; pointer-events: none; animation: qr-scan-line 2.4s ease-in-out infinite alternate; }
+@keyframes qr-scan-line { to { top: 92%; } }
+@media (prefers-reduced-motion: reduce) { .phone-qr .qr-scan::after { display: none; } }
 .phone-qr .qr-frame { width: 100%; max-width: none; border: 0; padding: 0; box-shadow: none; }
 .phone-qr .qr-frame svg { display: block; width: 100%; height: auto; }
 .phone-note { max-width: 27ch; color: var(--muted); font-size: 11.5px; line-height: 1.4; }

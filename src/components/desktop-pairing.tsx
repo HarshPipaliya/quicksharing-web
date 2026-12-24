@@ -52,7 +52,7 @@ export function DesktopPairing({ variant = "card" }: { variant?: "card" | "phone
   }
 
   const pairingCode = status.phase === "waiting" ? (
-    <div className="qr-frame">
+    <div className="qr-frame qr-scan">
       <QRCodeSVG value={status.link} size={240} marginSize={4} level="M" title="Pairing QR code" />
     </div>
   ) : phase === "idle" || phase === "starting" ? (
